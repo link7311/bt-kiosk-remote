@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -259,7 +260,12 @@ private fun SettingsDialog(settings: AppSettings, actions: MainActions, onDismis
                     valueRange = 0.3f..5f,
                     modifier = Modifier.semantics { contentDescription = "觸控板靈敏度" },
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .heightIn(min = SodaDimens.minTouch)
+                        .toggleable(value = reverse, role = Role.Switch) { reverse = it; actions.setReverseScroll(it) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text("反向捲動", color = c.textPrimary)
                         Text(
@@ -269,8 +275,7 @@ private fun SettingsDialog(settings: AppSettings, actions: MainActions, onDismis
                     }
                     Switch(
                         checked = reverse,
-                        onCheckedChange = { reverse = it; actions.setReverseScroll(it) },
-                        modifier = Modifier.semantics { contentDescription = "反向捲動" },
+                        onCheckedChange = null,
                     )
                 }
                 HorizontalDivider(color = c.border)

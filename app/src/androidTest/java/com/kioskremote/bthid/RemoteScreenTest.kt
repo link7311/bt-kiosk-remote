@@ -62,7 +62,7 @@ class RemoteScreenTest {
             enableBluetooth = { called += "bluetooth" }, startService = { called += "start" },
             makeDiscoverable = { called += "discoverable" }, connect = { called += "connect $it" },
             disconnect = { called += "disconnect" }, bondedHosts = { listOf(HostInfo("KIOSK-02", "00:02")) },
-            setSensitivity = {}, setReverseScroll = {},
+            setSensitivity = {}, setReverseScroll = { called += "reverse $it" },
             checkUpdate = { update }, installUpdate = { u, onProgress ->
                 called += "install ${u.version}"; onProgress(40)
                 if (called.size == 1) throw java.io.IOException("offline")
@@ -152,6 +152,14 @@ class RemoteScreenTest {
         log.clear()
         key("a").performTouchInput { down(center); up() }
         assertEquals(listOf("D0:${Key.letter('a')}", "U${Key.letter('a')}"), log)
+    }
+
+    @Test fun reverseScrollTogglesFromAnywhereInTheRow() {
+        key("設定").performClick()
+        rule.onNodeWithText("反向捲動").performClick()
+        rule.onNodeWithText("傳統滑鼠", substring = true).assertExists()
+        rule.onNodeWithText("反向捲動").performClick()
+        assertEquals(listOf("reverse true", "reverse false"), called)
     }
 
     @Test fun settingsShowVersionAndUpdate() {
