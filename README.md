@@ -181,7 +181,7 @@ app/src/main/java/com/kioskremote/bthid/
 發布新版：
 
 1. 調高 `app/build.gradle.kts` 的 `versionCode` 和 `versionName`。
-2. 用**同一台電腦**編譯 APK。簽章金鑰是這台電腦的 debug 金鑰，換電腦或用 GitHub Actions 編譯的 APK 無法覆蓋安裝。
+2. 用**同一台電腦**執行 `.\gradlew.bat assembleRelease`，APK 在 `app/build/outputs/apk/release/`。簽章金鑰是這台電腦的 debug 金鑰，換電腦或用 GitHub Actions 編譯的 APK 無法覆蓋安裝。
 3. 在 GitHub 建立 Release，標籤用 `v1.1.0` 這種格式，並附上 APK。
 
 ## 測試
