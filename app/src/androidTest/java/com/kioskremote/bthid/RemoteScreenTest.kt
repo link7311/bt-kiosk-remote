@@ -23,6 +23,7 @@ import com.kioskremote.bthid.bluetooth.Key
 import com.kioskremote.bthid.bluetooth.Mod
 import com.kioskremote.bthid.bluetooth.RemoteInput
 import com.kioskremote.bthid.data.AppSettings
+import com.kioskremote.bthid.data.UpdateStatus
 import com.kioskremote.bthid.ui.MainActions
 import com.kioskremote.bthid.ui.MainScreen
 import com.kioskremote.bthid.ui.theme.KioskRemoteTheme
@@ -52,6 +53,7 @@ class RemoteScreenTest {
         override fun backspace(count: Int) { log += "back$count" }
         override fun typeText(text: String): Int { log += "type:$text"; return 0 }
     }
+    private var update: UpdateStatus = UpdateStatus.Unavailable
     private var state by mutableStateOf(HidUiState(HidStatus.CONNECTED, HostInfo("KIOSK-01", "00:00")))
 
     @Before fun show() {
@@ -61,6 +63,10 @@ class RemoteScreenTest {
             makeDiscoverable = { called += "discoverable" }, connect = { called += "connect $it" },
             disconnect = { called += "disconnect" }, bondedHosts = { listOf(HostInfo("KIOSK-02", "00:02")) },
             setSensitivity = {}, setReverseScroll = {},
+            checkUpdate = { update }, installUpdate = { u, onProgress ->
+                called += "install ${u.version}"; onProgress(40)
+                if (called.size == 1) throw java.io.IOException("offline")
+            },
         )
         rule.runOnUiThread {
             val app = rule.activity.application as KioskRemoteApp
@@ -123,6 +129,47 @@ class RemoteScreenTest {
         key("滑鼠左鍵，按住拖曳").performTouchInput { down(center) }
         switchTo(HidUiState(HidStatus.UNSUPPORTED))
         assertEquals(listOf("down1", "up1"), log)
+    }
+
+    @Test fun keyboardPageHasWorkingTouchpad() {
+        rule.onNodeWithText("鍵盤").performClick()
+        rule.waitForIdle()
+        log.clear()
+        pad().performTouchInput { down(center); advanceEventTime(50); up() }
+        assertEquals(listOf("click1"), log)
+        log.clear()
+        pad().performTouchInput { down(center); repeat(8) { moveBy(Offset(10f, 3f)) }; up() }
+        assertEquals(setOf("move"), log.toSet())
+        log.clear()
+        // 一指按住左鍵、另一指在觸控板移動 → 拖曳
+        val left = key("滑鼠左鍵，按住拖曳")
+        left.performTouchInput { down(0, center) }
+        pad().performTouchInput { down(1, center); repeat(8) { moveBy(1, Offset(10f, 3f)) }; up(1) }
+        left.performTouchInput { up(0) }
+        assertEquals("down1", log.first())
+        assertEquals("up1", log.last())
+        assertEquals(setOf("move"), log.drop(1).dropLast(1).toSet())
+        log.clear()
+        key("a").performTouchInput { down(center); up() }
+        assertEquals(listOf("D0:${Key.letter('a')}", "U${Key.letter('a')}"), log)
+    }
+
+    @Test fun settingsShowVersionAndUpdate() {
+        key("設定").performClick()
+        rule.onNodeWithText("V${BuildConfig.VERSION_NAME}").performScrollTo().assertIsDisplayed()
+        shot("update-failed")
+        update = UpdateStatus.Available("9.0.0", "https://example.com/app.apk")
+        key("無法檢查更新，點一下重試").performClick()
+        shot("update-available")
+        key("有新版本 V9.0.0，點一下更新").performClick()
+        rule.onNodeWithText("下載失敗", substring = true).assertExists()
+        key("有新版本 V9.0.0，點一下更新").performClick()
+        rule.onNodeWithText("下載失敗", substring = true).assertDoesNotExist()
+        assertEquals(listOf("install 9.0.0", "install 9.0.0"), called)
+        rule.onNodeWithText("完成").performClick()
+        update = UpdateStatus.UpToDate
+        key("設定").performClick()
+        rule.onNodeWithText("無，已是最新版").assertExists()
     }
 
     @Test fun typingSendsTextAndClearSendsNothing() {

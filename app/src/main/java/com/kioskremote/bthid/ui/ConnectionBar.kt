@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Slider
@@ -29,10 +31,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,17 +50,21 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kioskremote.bthid.BuildConfig
 import com.kioskremote.bthid.R
 import com.kioskremote.bthid.bluetooth.HidStatus
 import com.kioskremote.bthid.bluetooth.HidUiState
 import com.kioskremote.bthid.bluetooth.HostInfo
 import com.kioskremote.bthid.data.AppSettings
+import com.kioskremote.bthid.data.UpdateStatus
 import com.kioskremote.bthid.ui.components.PrimaryButton
 import com.kioskremote.bthid.ui.components.SodaIcon
 import com.kioskremote.bthid.ui.components.TextAction
 import com.kioskremote.bthid.ui.theme.Soda
 import com.kioskremote.bthid.ui.theme.SodaDimens
 import com.kioskremote.bthid.ui.theme.SodaType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /** 品牌列：字標＋設定，底色延伸到系統狀態列後面。 */
 @Composable
@@ -209,15 +218,39 @@ private fun HostPickerDialog(
 }
 
 @Composable
+private fun InfoRow(label: String, value: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = SodaDimens.minTouch),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, Modifier.weight(1f), color = Soda.colors.textPrimary)
+        value()
+    }
+}
+
+@Composable
 private fun SettingsDialog(settings: AppSettings, actions: MainActions, onDismiss: () -> Unit) {
     var sensitivity by remember { mutableFloatStateOf(settings.sensitivity) }
     var reverse by remember { mutableStateOf(settings.reverseScroll) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var update by remember { mutableStateOf<UpdateStatus>(UpdateStatus.Checking) }
+    var progress by remember { mutableStateOf<Int?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(attempt) {
+        update = UpdateStatus.Checking
+        update = actions.checkUpdate()
+    }
     val c = Soda.colors
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("設定", style = SodaType.status) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text("觸控板靈敏度：${"%.1f".format(sensitivity)}", color = c.textPrimary)
                 Slider(
                     value = sensitivity,
@@ -239,6 +272,48 @@ private fun SettingsDialog(settings: AppSettings, actions: MainActions, onDismis
                         onCheckedChange = { reverse = it; actions.setReverseScroll(it) },
                         modifier = Modifier.semantics { contentDescription = "反向捲動" },
                     )
+                }
+                HorizontalDivider(color = c.border)
+                Column {
+                    InfoRow("更新版本") {
+                        when (val u = update) {
+                            UpdateStatus.Checking -> Text("檢查中…", style = SodaType.input, color = c.textSecondary)
+                            UpdateStatus.UpToDate -> Text("無，已是最新版", style = SodaType.input, color = c.textSecondary)
+                            UpdateStatus.Unavailable ->
+                                TextAction("無法檢查，重試", { attempt++ }, description = "無法檢查更新，點一下重試")
+                            is UpdateStatus.Available -> {
+                                val percent = progress
+                                if (percent != null) {
+                                    Text("下載中 $percent%", style = SodaType.input, color = c.textSecondary)
+                                } else {
+                                    TextAction(
+                                        "有，更新到 V${u.version}",
+                                        {
+                                            progress = 0
+                                            scope.launch {
+                                                failed = false
+                                                try {
+                                                    actions.installUpdate(u) { progress = it }
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (_: Exception) {
+                                                    failed = true
+                                                } finally {
+                                                    progress = null
+                                                }
+                                            }
+                                        },
+                                        chevron = true,
+                                        description = "有新版本 V${u.version}，點一下更新",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (failed) Text("下載失敗，請檢查網路後再試一次。", style = SodaType.caption, color = c.error)
+                    InfoRow("目前版本") {
+                        Text("V${BuildConfig.VERSION_NAME}", style = SodaType.input, color = c.textSecondary)
+                    }
                 }
             }
         },

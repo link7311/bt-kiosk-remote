@@ -19,6 +19,8 @@ import com.kioskremote.bthid.bluetooth.BtPermissions
 import com.kioskremote.bthid.bluetooth.HidService
 import com.kioskremote.bthid.bluetooth.HidStatus
 import com.kioskremote.bthid.data.AppSettings
+import com.kioskremote.bthid.data.UpdateChecker
+import com.kioskremote.bthid.data.UpdateInstaller
 import com.kioskremote.bthid.ui.MainActions
 import com.kioskremote.bthid.ui.MainScreen
 import com.kioskremote.bthid.ui.theme.KioskRemoteTheme
@@ -66,6 +68,8 @@ class MainActivity : ComponentActivity() {
             bondedHosts = { app.hid.bondedHosts() },
             setSensitivity = { v -> lifecycleScope.launch { app.settings.setSensitivity(v) } },
             setReverseScroll = { v -> lifecycleScope.launch { app.settings.setReverseScroll(v) } },
+            checkUpdate = { UpdateChecker.check(BuildConfig.VERSION_NAME) },
+            installUpdate = UpdateInstaller(this)::downloadAndInstall,
         )
 
         setContent {

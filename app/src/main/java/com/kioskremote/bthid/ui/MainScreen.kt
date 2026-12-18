@@ -42,6 +42,7 @@ import com.kioskremote.bthid.bluetooth.HostInfo
 import com.kioskremote.bthid.bluetooth.RemoteInput
 import com.kioskremote.bthid.data.AppSettings
 import com.kioskremote.bthid.data.ShortcutRepository
+import com.kioskremote.bthid.data.UpdateStatus
 import com.kioskremote.bthid.ui.keyboard.FullKeyboard
 import com.kioskremote.bthid.ui.shortcuts.ShortcutsMode
 import com.kioskremote.bthid.ui.theme.Soda
@@ -49,6 +50,7 @@ import com.kioskremote.bthid.ui.theme.SodaDimens
 import com.kioskremote.bthid.ui.theme.SodaShapes
 import com.kioskremote.bthid.ui.theme.SodaType
 import com.kioskremote.bthid.ui.touchpad.TouchpadMode
+import com.kioskremote.bthid.ui.touchpad.TouchpadPanel
 
 /** 畫面需要呼叫 Activity 處理的動作。 */
 class MainActions(
@@ -62,6 +64,8 @@ class MainActions(
     val bondedHosts: () -> List<HostInfo>,
     val setSensitivity: (Float) -> Unit,
     val setReverseScroll: (Boolean) -> Unit,
+    val checkUpdate: suspend () -> UpdateStatus,
+    val installUpdate: suspend (UpdateStatus.Available, onProgress: (Int) -> Unit) -> Unit,
 )
 
 enum class AppMode(val label: String) {
@@ -130,7 +134,16 @@ fun MainScreen(
                 val content = Modifier.weight(1f).fillMaxWidth()
                 when (mode) {
                     AppMode.TOUCHPAD -> TouchpadMode(input, settings, connected, content)
-                    AppMode.KEYBOARD -> FullKeyboard(input, state.capsLock, content)
+                    AppMode.KEYBOARD -> FullKeyboard(input, state.capsLock, content) { m ->
+                        TouchpadPanel(
+                            input,
+                            settings.sensitivity,
+                            settings.reverseScroll,
+                            showButtons = true,
+                            modifier = m,
+                            compact = true,
+                        )
+                    }
                     AppMode.SHORTCUTS -> ShortcutsMode(input, shortcuts, connected, content)
                 }
             }

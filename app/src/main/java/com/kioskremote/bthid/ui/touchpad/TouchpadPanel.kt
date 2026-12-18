@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,7 +57,10 @@ private const val SCROLL_STEP_DP = 16f
 /** 點擊判定的最長按壓時間。 */
 private const val TAP_MAX_MS = 280L
 
-/** 手勢區與左右鍵共用一個外框。 */
+/**
+ * 手勢區與左右鍵共用一個外框。
+ * @param compact 滑鼠鍵列縮到 48dp 並省略附註，把高度留給手勢區。
+ */
 @Composable
 fun TouchpadPanel(
     input: RemoteInput,
@@ -64,6 +68,7 @@ fun TouchpadPanel(
     reverseScroll: Boolean,
     showButtons: Boolean,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val c = Soda.colors
     Column(
@@ -76,9 +81,9 @@ fun TouchpadPanel(
         if (showButtons) {
             HorizontalDivider(color = c.border)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                MouseHoldButton("左鍵", "按住拖曳", MouseButton.LEFT, input, Modifier.weight(1f))
+                MouseHoldButton("左鍵", "按住拖曳", MouseButton.LEFT, input, compact, Modifier.weight(1f))
                 Box(Modifier.width(1.dp).height(20.dp).background(c.border))
-                MouseHoldButton("右鍵", null, MouseButton.RIGHT, input, Modifier.weight(1f))
+                MouseHoldButton("右鍵", null, MouseButton.RIGHT, input, compact, Modifier.weight(1f))
             }
         }
     }
@@ -93,12 +98,13 @@ fun TouchpadPanel(
 @Composable
 private fun GestureArea(input: RemoteInput, sensitivity: Float, reverseScroll: Boolean, modifier: Modifier) {
     val density = LocalDensity.current.density
+    val hintHeight = 52.dp * LocalDensity.current.fontScale + 16.dp
     val touchSlop = LocalViewConfiguration.current.touchSlop
     val sens by rememberUpdatedState(sensitivity)
     val reverse by rememberUpdatedState(reverseScroll)
     val c = Soda.colors
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .drawBehind {
                 // 點陣：間距 16、半徑 0.85
@@ -182,11 +188,13 @@ private fun GestureArea(input: RemoteInput, sensitivity: Float, reverseScroll: B
             },
         contentAlignment = Alignment.Center,
     ) {
-        Column(
+        // 高度不夠時先省略圖示，再省略說明
+        val showIcon = maxHeight >= hintHeight + 52.dp
+        if (maxHeight >= hintHeight) Column(
             Modifier.background(c.surface, RoundedCornerShape(30.dp)).padding(horizontal = 13.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            SodaIcon(R.drawable.ic_cursor, c.action, 42, Modifier.padding(bottom = 10.dp))
+            if (showIcon) SodaIcon(R.drawable.ic_cursor, c.action, 42, Modifier.padding(bottom = 10.dp))
             Text(
                 "單指移動・輕點左鍵\n雙指捲動・輕點右鍵",
                 textAlign = TextAlign.Center,
@@ -198,12 +206,19 @@ private fun GestureArea(input: RemoteInput, sensitivity: Float, reverseScroll: B
 }
 
 @Composable
-private fun MouseHoldButton(label: String, note: String?, button: Int, input: RemoteInput, modifier: Modifier) {
+private fun MouseHoldButton(
+    label: String,
+    note: String?,
+    button: Int,
+    input: RemoteInput,
+    compact: Boolean,
+    modifier: Modifier,
+) {
     var pressed by remember { mutableStateOf(false) }
     val c = Soda.colors
     Column(
         modifier = modifier
-            .heightIn(min = SodaDimens.mouseRowHeight)
+            .heightIn(min = if (compact) SodaDimens.minTouch else SodaDimens.mouseRowHeight)
             .background(if (pressed) c.pressed else c.surface)
             .holdGesture(
                 onDown = { pressed = true; input.mouseDown(button) },
@@ -218,6 +233,6 @@ private fun MouseHoldButton(label: String, note: String?, button: Int, input: Re
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(label, style = SodaType.tab, color = c.textPrimary)
-        if (note != null) Text(note, modifier = Modifier.padding(top = 3.dp), style = SodaType.caption, color = c.textSecondary)
+        if (note != null && !compact) Text(note, modifier = Modifier.padding(top = 3.dp), style = SodaType.caption, color = c.textSecondary)
     }
 }

@@ -146,6 +146,7 @@ cd bt-kiosk-remote
 
 - 打中文：先切到注音「中」模式，依鍵面上的注音輸入，一聲按 Space，選字用 ↓ 和方向鍵，最後按 ⏎。
 - 注音排列需使用 Windows 預設的「標準」鍵盤配置。
+- 直拿時鍵盤上方有一塊觸控板，手勢和左右鍵與「觸控板」分頁相同；橫放時高度不足，不顯示觸控板。
 - 手機橫放時會改成跟實體鍵盤一樣的排列，按鍵比較寬。
 
 ---
@@ -172,6 +173,16 @@ app/src/main/java/com/kioskremote/bthid/
    ├─ components/             共用元件：黃色主按鈕、文字動作、鍵帽
    └─ touchpad, textinput, keyboard, shortcuts
 ```
+
+## 更新 App
+
+設定（右上角齒輪）會顯示「目前版本」，並到本專案的 GitHub Releases 查有沒有新版。有新版時點「更新到 V…」，App 會下載並開啟系統安裝畫面。第一次更新時，Android 會要求允許本 App「安裝不明應用程式」。
+
+發布新版：
+
+1. 調高 `app/build.gradle.kts` 的 `versionCode` 和 `versionName`。
+2. 用**同一台電腦**編譯 APK。簽章金鑰是這台電腦的 debug 金鑰，換電腦或用 GitHub Actions 編譯的 APK 無法覆蓋安裝。
+3. 在 GitHub 建立 Release，標籤用 `v1.1.0` 這種格式，並附上 APK。
 
 ## 測試
 

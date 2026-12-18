@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.kioskremote.bthid.R
 import com.kioskremote.bthid.bluetooth.KeySink
@@ -45,6 +47,10 @@ import com.kioskremote.bthid.ui.components.SodaIcon
 import com.kioskremote.bthid.ui.components.holdGesture
 import com.kioskremote.bthid.ui.theme.Soda
 import com.kioskremote.bthid.ui.theme.SodaShapes
+
+private val PAD_GAP = 8.dp
+private val PAD_TARGET = 170.dp
+private val PAD_MIN = 104.dp
 
 /** 修飾鍵狀態：點一下＝套用到下一個鍵；按住＝同時按的鍵都套用。 */
 private class ModifierState(private val sink: KeySink) {
@@ -82,11 +88,15 @@ private class ModifierState(private val sink: KeySink) {
     }
 }
 
+/**
+ * @param touchpad 鍵盤上方的觸控板；高度放不下時（例如橫向手機）不顯示，鍵盤用滿整區。
+ */
 @Composable
 fun FullKeyboard(
     sink: KeySink,
     capsLock: Boolean?,
     modifier: Modifier = Modifier,
+    touchpad: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val mods = remember(sink) { ModifierState(sink) }
     // 離開畫面時保證沒有鍵卡在按住狀態
@@ -96,8 +106,17 @@ fun FullKeyboard(
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
             val wide = maxWidth >= 560.dp
             val rows = if (wide) KeyboardLayout.landscape else KeyboardLayout.portrait
-            val rowHeight = (maxHeight / rows.size).coerceAtMost(68.dp)
+            // 先滿足觸控板的理想高度，再把列高限制在好按的範圍，剩下的都給觸控板
+            val compactRow = ((maxHeight - PAD_GAP - PAD_TARGET) / rows.size).coerceIn(44.dp, 56.dp)
+            val padHeight = maxHeight - PAD_GAP - compactRow * rows.size
+            val showPad = touchpad != null && padHeight >= PAD_MIN
+            val rowHeight = if (showPad) compactRow else (maxHeight / rows.size).coerceAtMost(68.dp)
             Column {
+                if (showPad) {
+                    // 左右內縮與鍵帽外緣對齊
+                    touchpad(Modifier.fillMaxWidth().height(padHeight).padding(horizontal = 1.5.dp))
+                    Spacer(Modifier.height(PAD_GAP))
+                }
                 rows.forEach { row ->
                     Row(Modifier.fillMaxWidth().height(rowHeight)) {
                         row.forEach { spec ->
