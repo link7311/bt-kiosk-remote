@@ -122,6 +122,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun makeDiscoverable() {
+        // 中斷後手機不是藍牙鍵盤，要先恢復，電腦才認得出來
+        app.hid.resume()
         val intent = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
             .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300)
         runCatching { discoverableLauncher.launch(intent) }

@@ -94,6 +94,13 @@ class HidController(
     private var reregisterAttempts = 0
     /** 使用者主動中斷的電腦，不要自動重連。 */
     @Volatile private var userDisconnected: String? = null
+    /**
+     * 使用者按了「中斷連線」：暫時取消 HID 註冊，手機不再是藍牙鍵盤，
+     * 電腦就無法自己連回來。按「連線到電腦」或「讓電腦搜尋到我」才恢復。
+     */
+    @Volatile private var paused = false
+    /** 恢復註冊後要連線的電腦。 */
+    @Volatile private var pendingConnect: String? = null
 
     private val callbackExecutor = Executors.newSingleThreadExecutor()
     private val sendDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -158,7 +165,7 @@ class HidController(
 
         val proxy = hid
         if (proxy != null) {
-            if (!registered) registerApp(proxy)
+            if (paused) setStatus(HidStatus.READY, PAUSED_MESSAGE) else if (!registered) registerApp(proxy)
             return
         }
         if (proxyRequested) return
@@ -204,7 +211,7 @@ class HidController(
             if (profile != BluetoothProfile.HID_DEVICE) return
             val device = proxy as BluetoothHidDevice
             hid = device
-            if (started) registerApp(device)
+            if (started && paused) setStatus(HidStatus.READY, PAUSED_MESSAGE) else if (started) registerApp(device)
         }
 
         override fun onServiceDisconnected(profile: Int) {
@@ -259,11 +266,18 @@ class HidController(
             if (registered) {
                 reregisterAttempts = 0
                 if (host == null) setStatus(HidStatus.READY)
-                if (pluggedDevice != null) {
+                val wanted = pendingConnect?.let { address -> adapter?.bondedDevices?.firstOrNull { it.address == address } }
+                pendingConnect = null
+                if (wanted != null) {
+                    connectDevice(wanted)
+                } else if (pluggedDevice != null) {
                     connectDevice(pluggedDevice)
                 } else {
                     autoConnect()
                 }
+            } else if (paused) {
+                host = null
+                setStatus(HidStatus.READY, PAUSED_MESSAGE)
             } else if (started && hid != null) {
                 host = null
                 setStatus(HidStatus.REGISTERING, "HID 已被系統取消註冊，重新註冊中…")
@@ -296,10 +310,14 @@ class HidController(
                         dropPendingInput()
                         _state.update {
                             it.copy(
-                                status = if (registered) HidStatus.READY else it.status,
+                                status = if (registered || paused) HidStatus.READY else it.status,
                                 host = null,
                                 capsLock = null,
-                                message = if (current != null) "已與 ${device.safeName()} 中斷連線。" else it.message,
+                                message = when {
+                                    paused -> PAUSED_MESSAGE
+                                    current != null -> "已與 ${device.safeName()} 中斷連線。"
+                                    else -> it.message
+                                },
                                 messageIsError = current == null && it.messageIsError,
                             )
                         }
@@ -361,6 +379,7 @@ class HidController(
         val a = adapter ?: return
         val device = runCatching { a.getRemoteDevice(address) }.getOrNull() ?: return
         reconnectJob?.cancel()
+        if (resumeFor(address)) return
         // 切換電腦時，舊電腦的斷線不算意外
         userDisconnected = host?.address?.takeIf { it != address }
         connectDevice(device)
@@ -397,7 +416,30 @@ class HidController(
         val h = host ?: return
         userDisconnected = h.address
         reconnectJob?.cancel()
-        proxy.disconnect(h)
+        paused = true
+        pendingConnect = null
+        runCatching { proxy.disconnect(h) }
+        // 只斷線的話，電腦會把手機當成自己的鍵盤一直連回來
+        if (registered || registering) runCatching { proxy.unregisterApp() }
+        registered = false
+        registering = false
+    }
+
+    /** 恢復當藍牙鍵盤，讓電腦能搜尋、配對或連線。 */
+    fun resume() {
+        if (!paused) return
+        paused = false
+        val proxy = hid
+        if (started && proxy != null) registerApp(proxy)
+    }
+
+    /** 從暫停恢復時，等註冊完成再連線。@return 是否已交給恢復流程處理 */
+    private fun resumeFor(address: String): Boolean {
+        if (!paused) return false
+        userDisconnected = null
+        pendingConnect = address
+        resume()
+        return true
     }
 
     private fun autoConnect() {
@@ -704,6 +746,7 @@ class HidController(
 
     companion object {
         private const val TAG = "HidController"
+        private const val PAUSED_MESSAGE = "已中斷連線，電腦不會自動連回。要用時再按「連線到電腦」。"
         private const val SDP_NAME = "Kiosk Remote Keyboard+Mouse"
         private const val SDP_DESCRIPTION = "Android HID keyboard and mouse"
         private const val SDP_PROVIDER = "KioskRemote"
